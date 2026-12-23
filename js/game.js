@@ -14,6 +14,8 @@ import { Renderer }              from './renderer.js';
 import { SFX, isMuted, toggleMute } from './audio.js';
 import { TouchController } from './touch.js';
 import { ViewBar } from './viewbar.js';
+import { GamepadInput } from './gamepad.js';
+import { PadControl } from './padcontrol.js';
 
 /* XP awards — 100 XP per level (XP_PER_LEVEL in units.js) */
 const XP_MIN_HIT     = 3;   // floor for a landed hit, so chip damage still counts
@@ -157,6 +159,13 @@ class Game {
     /* re-fit the view whenever the renderer resizes the canvas (orientation
        change flipping the info pane between beside/below the map) */
     this.ren.onResize = () => this.touch.refit();
+    /* controller support (see gamepad.js and padcontrol.js) */
+    this.padMode = false;     // true while the controller, not the mouse, is being used
+    this.padNotice = null;    // {text, until}: a connect / layout message to show for a few seconds
+    this.padCtl = new PadControl(this);
+    this.pad = new GamepadInput(
+      action => this.padCtl.action(action),
+      text => { this.padNotice = { text, until: performance.now() + 5000 }; });
     this._loop();
   }
 
@@ -284,6 +293,8 @@ class Game {
 
   /* ═══════════ LOOP ═══════════ */
   _loop() {
+    this.pad.poll(performance.now());
+    this.padCtl.update();
     this.ren.tick();
     this._update();
     this.ren.draw(this);
@@ -416,26 +427,37 @@ class Game {
   }
 
   _hover(e) {
+    this.padMode = false;                    // the mouse (or a touch) has taken over from the controller
     if (this._drag3d) { this._dragMove(e); return; }
     const { px, py } = this._px(e);
     const { cx, cy } = this._tileAt(px, py);
-    if (cx >= 0 && cx < COLS && cy >= 0 && cy < ROWS) {
-      this.cur = { x: cx, y: cy };
-      if (this.state === S_ATK_SELECT && this.sel) this._updatePreview(cx, cy);
+    if (cx >= 0 && cx < COLS && cy >= 0 && cy < ROWS) this._setCursor(cx, cy);
+  }
 
-      /* tutorial: terrain tips when hovering relevant tiles */
-      if (this.tut) {
-        const t = this.map.at(cx, cy);
-        if (t.def > 0 && t.heal)  this._tutShow('fort');
-        else if (t.def > 0)       this._tutShow('terrain');
-      }
+  /* put the board cursor on a tile — mouse hover and the controller both come through here */
+  _setCursor(cx, cy) {
+    this.cur = { x: cx, y: cy };
+    if (this.state === S_ATK_SELECT && this.sel) this._updatePreview(cx, cy);
+
+    /* tutorial: terrain tips when on relevant tiles */
+    if (this.tut) {
+      const t = this.map.at(cx, cy);
+      if (t.def > 0 && t.heal)  this._tutShow('fort');
+      else if (t.def > 0)       this._tutShow('terrain');
     }
   }
 
   _click(e) {
     if (this._suppressClick) return;
+    this.padMode = false;
     const { px, py } = this._px(e);
-    const { cx, cy } = this._tileAt(px, py);
+    this._clickAt(px, py);
+  }
+
+  /* A click at canvas pixel (px, py). `tile` ({cx, cy}) names the board tile outright — the controller
+     passes it, since it has no pixel on the board to pick from. */
+  _clickAt(px, py, tile = null) {
+    const { cx, cy } = tile || this._tileAt(px, py);
 
     /* sound toggle — always available */
     const sb = this.ren.soundBtn;
@@ -648,6 +670,11 @@ class Game {
     const scale = this.ren._sideRect.scale;
     const { rowOffset, itemH } = this.ren._menuGeom || { rowOffset: 20, itemH: 40 };
     const idx = Math.floor((py - b.y - rowOffset * scale) / (itemH * scale));
+    this._chooseMenu(idx);
+  }
+
+  /* pick action-menu row `idx` (a click on it, or A on the controller) */
+  _chooseMenu(idx) {
     if (idx < 0 || idx >= this.menuOpts.length) return;
     const opt = this.menuOpts[idx];
     if (!opt.on) return;

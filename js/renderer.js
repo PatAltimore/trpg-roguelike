@@ -205,6 +205,11 @@ export class Renderer {
 
   /* ═══════════ MAIN DRAW ═══════════ */
   draw(g) {
+    this._drawFrame(g);
+    this._padOverlay(g);
+  }
+
+  _drawFrame(g) {
     const c = this.cx;
     if (this._applyLayout(g) && this.onResize) this.onResize();
     c.clearRect(0, 0, this.cv.width, this.cv.height);
@@ -320,6 +325,80 @@ export class Renderer {
      right now (unlike _v3, which is only set on frames that draw the board). */
   get active3d() {
     return this.mode3d && this._v3state === 'ready' ? this.view3d : null;
+  }
+
+  /* ═══════════ CONTROLLER OVERLAY ═══════════
+     While a controller is in use: a highlight round the focused button or card on the menu
+     screens, a strip of button hints, the End Turn confirmation, and connect/layout notices. */
+  _padOverlay(g) {
+    const c = this.cx, now = performance.now();
+    const notice = g.padNotice && now < g.padNotice.until ? g.padNotice.text : null;
+    if (!g.padMode && !notice) return;
+    const gameplay = g.state !== S_TITLE && g.state !== S_DRAFT && g.state !== S_BONUS && g.state !== S_VICTORY;
+    const areaW = gameplay ? COLS * TILE : this.cv.width;
+    const areaH = gameplay ? ROWS * TILE : this.cv.height;
+    const k = gameplay ? Math.max(1, this._sideRect.scale * 0.8) : 1;
+    const ctl = g.padCtl;
+
+    c.save();
+    c.textAlign = 'left';
+    c.textBaseline = 'alphabetic';
+
+    /* focus ring */
+    const fr = g.padMode ? ctl.focusRect() : null;
+    if (fr) {
+      const p = 3 + Math.sin(now / 160) * 2;
+      c.strokeStyle = '#ffe060'; c.lineWidth = 3;
+      c.strokeRect(fr.x - p, fr.y - p, fr.w + p * 2, fr.h + p * 2);
+    }
+
+    /* a message in a dark plate, centred */
+    const plate = (text, cy, size, color) => {
+      let fs = size;
+      c.font = `${fs}px ${FONT}`;
+      while (c.measureText(text).width > areaW - 24 && fs > 6) { fs -= 0.5; c.font = `${fs}px ${FONT}`; }
+      const w = c.measureText(text).width + fs * 2;
+      c.fillStyle = 'rgba(4,4,24,0.85)'; c.fillRect(areaW / 2 - w / 2, cy - fs * 1.4, w, fs * 2.2);
+      c.strokeStyle = color; c.lineWidth = 2; c.strokeRect(areaW / 2 - w / 2, cy - fs * 1.4, w, fs * 2.2);
+      c.fillStyle = color; c.textAlign = 'center';
+      c.fillText(text, areaW / 2, cy);
+      c.textAlign = 'left';
+    };
+
+    if (g.padMode && ctl.armed) {
+      const pulse = 0.65 + Math.sin(now / 120) * 0.35;
+      c.globalAlpha = pulse;
+      plate('END TURN?  PRESS START AGAIN', areaH * 0.12 + 20 * k, 11 * k, '#ffe060');
+      c.globalAlpha = 1;
+    }
+    if (notice) plate(notice, areaH * 0.04 + 14 * k, 8 * k, '#80e0ff');
+
+    /* button hints along the bottom */
+    const hints = g.padMode ? ctl.hints() : [];
+    if (hints.length) {
+      let fs = 9 * k, pad, gap, widths;
+      const measure = () => {
+        c.font = `${fs}px ${FONT}`;
+        pad = fs * 0.6; gap = fs * 1.4;
+        widths = hints.map(([b, l]) => ({ b: c.measureText(b).width, l: c.measureText(l).width }));
+        return widths.reduce((s, w) => s + w.b + pad * 2 + fs * 0.6 + w.l, 0) + gap * (hints.length - 1);
+      };
+      let total = measure();
+      while (total > areaW - 28 && fs > 5) { fs -= 0.5; total = measure(); }
+      const barH = fs * 2.4, y0 = areaH - barH - 6 * k;
+      let x = (areaW - total) / 2;
+      c.fillStyle = 'rgba(4,4,24,0.82)';
+      c.fillRect(x - fs, y0 - fs * 0.2, total + fs * 2, barH + fs * 0.4);
+      hints.forEach(([b, l], i) => {
+        const w = widths[i];
+        c.fillStyle = '#ffe060'; c.fillRect(x, y0, w.b + pad * 2, barH);
+        c.fillStyle = '#12122a'; c.fillText(b, x + pad, y0 + barH * 0.68);
+        x += w.b + pad * 2 + fs * 0.6;
+        c.fillStyle = '#e8e8f8'; c.fillText(l, x, y0 + barH * 0.68);
+        x += w.l + gap;
+      });
+    }
+    c.restore();
   }
 
   /* keep the HTML view bar above the playfield in step with the game */
@@ -1396,6 +1475,10 @@ export class Renderer {
       c.fillRect(mx + 2, oy - 6, mw - 4, itemH - 6);
       if (opt.on) {
         c.strokeStyle = '#4040a0'; c.lineWidth = 1;
+        c.strokeRect(mx + 2, oy - 6, mw - 4, itemH - 6);
+      }
+      if (g.padMode && i === g.menuIdx) {
+        c.strokeStyle = '#ffe060'; c.lineWidth = 3;
         c.strokeRect(mx + 2, oy - 6, mw - 4, itemH - 6);
       }
       c.fillStyle = opt.on ? '#ffffff' : '#404050';

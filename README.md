@@ -26,6 +26,20 @@ In 3D you can move the camera:
 
 The 3D view loads [three.js](https://threejs.org) from a CDN on first use; if it can't load, the game stays in 2D.
 
+### Controller support
+Plug in or pair a gamepad (wired or Bluetooth) and press any button: the game shows a cursor and button hints. Tested layout: **8BitDo** pads in Switch (S) or Xbox (X) mode; for the Nintendo-style button labels the game treats the **right** face button as **A**. If your pad's A/B come out swapped, squeeze both sticks (L3 + R3) to swap them; the choice is remembered. Add `?padDebug=1` to the address to see what the browser reports for a pad.
+
+| Control | Action |
+|---|---|
+| D-pad / left stick | Jump the cursor to the next valid tile in that direction: a unit when browsing, a reachable tile when moving, a legal target when attacking. In 3D, directions follow the camera. |
+| **A** | Select / move here / choose / confirm |
+| **B** | Cancel, undo a move, close a screen |
+| **L** / **R** | Step to the previous / next unit that can still act |
+| **Start** | End turn (press twice to confirm) |
+| **Select** | Browse the play history (D-pad to browse, **A** to rewind, **B** to close) |
+
+The title, team draft, rewards and victory screens use the D-pad to move a highlight between buttons and cards, and **A** to choose. The mouse takes over again as soon as you move it. Camera controls on the pad are not in yet.
+
 ## Classes
 
 ### Player Classes

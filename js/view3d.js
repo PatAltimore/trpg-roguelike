@@ -1127,6 +1127,12 @@ export class View3D {
     return this.project(tx + 0.5, this.surfaceAt(tx, ty) + lift, ty + 0.5);
   }
 
+  /* the ground direction that points up the screen (away from the camera), as a unit vector [x, z] */
+  screenUp() {
+    const a = BASE_AZIMUTH + this.yaw;
+    return [-Math.cos(a), -Math.sin(a)];
+  }
+
   /* the ground direction that points to the right of the screen, as a unit vector [x, z] */
   screenRight() {
     const a = BASE_AZIMUTH + this.yaw;
